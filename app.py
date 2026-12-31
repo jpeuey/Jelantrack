@@ -5,7 +5,10 @@ Isi berkas: 1) pengaturan, 2) data dan perhitungan, 3) gaya tampilan, 4) tab dem
 """
 import json
 import math
+import re
+from html import escape
 from io import StringIO
+from urllib.parse import quote
 
 import numpy as np
 import pandas as pd
@@ -18,10 +21,11 @@ import streamlit as st
 # ------------------------------------------------------------------
 st.set_page_config(page_title="JelanTrack Jawa Tengah", page_icon="🛢️", layout="wide")
 
-# Warna tetap hangat walaupun folder .streamlit tidak ikut terunggah
-if st.get_option("theme.primaryColor") is None:
+# Warna dan huruf diatur di sini, jadi tidak perlu berkas .streamlit/config.toml
+HURUF = "Figtree:https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap"
+if st.get_option("theme.font") != HURUF:
     from streamlit import config as _config
-    for _nama, _nilai in {"base": "light", "primaryColor": "#C85F14", "backgroundColor": "#FFF6E3", "secondaryBackgroundColor": "#FFE9BF", "textColor": "#4A2410"}.items():
+    for _nama, _nilai in {"base": "light", "primaryColor": "#A8480F", "backgroundColor": "#FFFAEC", "secondaryBackgroundColor": "#FFE7B3", "textColor": "#4A2410", "font": HURUF}.items():
         _config.set_option(f"theme.{_nama}", _nilai)
     st.rerun()
 
@@ -255,49 +259,223 @@ csv, batas = muat()
 kab = csv["kabkota"]
 
 # ------------------------------------------------------------------
-# 3. GAYA TAMPILAN
+# 3. GAYA TAMPILAN DAN ORNAMEN
 # ------------------------------------------------------------------
-st.markdown(
-    """
-<style>
-.block-container {padding-top: 3.2rem; max-width: 1180px;}
-.hero {background: linear-gradient(115deg,#4A2410 0%,#7A3E12 42%,#C85F14 78%,#F2A03D 100%); border-radius: 18px; padding: 30px 32px; margin-bottom: 18px;}
-.hero h1 {color:#FFF6E3; font-family: Georgia, serif; font-weight: 400; font-size: clamp(28px,5vw,42px); line-height:1.15; margin:0; padding:0;}
-.hero p {color:#FFEBC8; font-size:16px; max-width:62ch; margin:12px 0 0;}
-.hero b {color:#FFD879;}
-.kpi {display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:10px;}
-.kartu {background:#FFFDF7; border:1px solid #EBD5AE; border-top:4px solid var(--w,#E07A1F); border-radius:14px; padding:16px;}
-.kartu small {color:#87603C; font-size:13px; display:block; line-height:1.45;}
-.kartu strong {font-family: Georgia, serif; font-weight:400; font-size:28px; color:#5B2C0E; display:block; line-height:1.25;}
-.kel {background:#FFFDF7; border:1px solid #EBD5AE; border-left:7px solid var(--w); border-radius:14px; padding:16px; margin-bottom:14px;}
-.kel h4 {margin:0; padding:0; color:#5B2C0E;}
-.kel p {margin:8px 0 0;}
-.kel .langkah {background:#FFF1D2; border-radius:8px; padding:8px 10px;}
-.kel small {color:#87603C;}
-.catatan {background:#FFF1D2; border-left:4px solid #E07A1F; border-radius:8px; padding:10px 14px; margin:4px 0 14px; color:#4A2410;}
-</style>
-""",
-    unsafe_allow_html=True,
-)
+def svg_url(svg):
+    return "url(\"data:image/svg+xml," + quote(svg) + "\")"
+
+
+def kawung(warna, tebal=1.0, ukuran=56):
+    """Motif batik kawung khas Jawa Tengah. Kelopaknya dibuat seperti tetes minyak."""
+    kelopak = "".join(
+        f'<g transform="translate({x} {y}) rotate({r})"><ellipse rx="16.5" ry="8.6"/><path d="M-9 0H9" stroke-width="1"/><circle cx="-11.5" r=".9"/><circle cx="11.5" r=".9"/></g>'
+        for x, y, r in ((14, 14, 45), (42, 14, -45), (14, 42, -45), (42, 42, 45)))
+    return svg_url(f'<svg xmlns="http://www.w3.org/2000/svg" width="{ukuran}" height="{ukuran}" viewBox="0 0 56 56"><g fill="none" stroke="{warna}" stroke-width="1.7" opacity="{tebal}">{kelopak}<circle cx="28" cy="28" r="1.6"/><circle r="1.6"/><circle cx="56" r="1.6"/><circle cy="56" r="1.6"/><circle cx="56" cy="56" r="1.6"/></g></svg>')
+
+
+def ilustrasi(isi, kotak, alt="", gaya=""):
+    """SVG sebagai gambar, karena st.html membuang SVG yang ditulis langsung."""
+    w, t = kotak.split()[2:]
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{kotak}" width="{w}" height="{t}">{isi}</svg>'
+    return f'<img class="gbr" src="data:image/svg+xml,{quote(svg)}" alt="{alt}" style="{gaya}">'
+
+
+TETES = "M12 1.5C12 1.5 3.5 11 3.5 16a8.5 8.5 0 0 0 17 0C20.5 11 12 1.5 12 1.5Z"
+RUMAH = "M12 2 1.5 11.5H4.5V22H10V15.5H14V22H19.5V11.5H22.5Z"
+
+
+def deret(porsi, bentuk, warna, pudar="#F0D9AC"):
+    """Sepuluh ikon; bagian yang berwarna menunjukkan persentasenya."""
+    def ubin(w):
+        return svg_url(f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="-1 -1 26 26"><path d="{bentuk}" fill="{w}"/></svg>').replace('"', "'")
+    return f'<div class="deret" role="img" aria-label="{porsi:.0f} persen" style="background-image:{ubin(pudar)}"><div style="width:{porsi:.1f}%;background-image:{ubin(warna)}"></div></div>'
+
+
+IKON = {  # ilustrasi kecil pada spanduk tiap halaman
+    "peta": '<path d="M10 30 42 18 78 30 110 18V88L78 100 42 88 10 100Z" fill="#FFF6E3"/><path d="M42 18V88L10 100V30Z" fill="#F6C445"/><path d="M78 30V100L110 88V18Z" fill="#F2A03D"/><path d="M60 14c-14 0-24 10-24 23 0 17 24 37 24 37s24-20 24-37c0-13-10-23-24-23Z" fill="#5B2C0E"/><path d="M60 24s-9 10-9 15.500a9 9 0 0 0 18 0C69 34 60 24 60 24Z" fill="#F6C445"/>',
+    "wilayah": '<path d="M34 12S14 35 14 48a20 20 0 0 0 40 0C54 35 34 12 34 12Z" fill="#5B2C0E"/><path d="M82 22S66 40 66 51a16 16 0 0 0 32 0C98 40 82 22 82 22Z" fill="#F6C445"/><path d="M62 56S44 76 44 88a18 18 0 0 0 36 0C80 76 62 56 62 56Z" fill="#FFF6E3"/><path d="M98 72S89 83 89 90a9 9 0 0 0 18 0C107 83 98 72 98 72Z" fill="#B5835A"/>',
+    "harga": '<g transform="rotate(-14 60 60)"><path d="M14 60 42 26H104a8 8 0 0 1 8 8V86a8 8 0 0 1-8 8H42Z" fill="#FFF6E3"/><circle cx="38" cy="60" r="6" fill="#A8480F"/><path d="M78 36S62 56 62 67a16 16 0 0 0 32 0C94 56 78 36 78 36Z" fill="#F6C445"/><text x="78" y="73" text-anchor="middle" font-size="15" font-weight="800" font-family="sans-serif" fill="#5B2C0E">Rp</text></g><path d="M36 58C20 40 14 26 20 10" fill="none" stroke="#5B2C0E" stroke-width="3" stroke-linecap="round"/>',
+    "pantau": '<rect x="10" y="62" width="15" height="38" rx="5" fill="#F6C445"/><rect x="31" y="48" width="15" height="52" rx="5" fill="#F6C445"/><rect x="52" y="16" width="15" height="84" rx="5" fill="#E07A1F"/><rect x="73" y="56" width="15" height="44" rx="5" fill="#F6C445"/><circle cx="70" cy="42" r="27" fill="#FFF6E3" fill-opacity=".45" stroke="#FFF6E3" stroke-width="7"/><path d="M89 62 110 86" stroke="#FFF6E3" stroke-width="11" stroke-linecap="round"/>',
+    "cara": '<path d="M32 32H52V16H92A8 8 0 0 1 100 24V94A10 10 0 0 1 90 104H32A10 10 0 0 1 22 94V42A10 10 0 0 1 32 32Z" fill="#FFF6E3"/><rect x="30" y="16" width="16" height="13" rx="3" fill="#5B2C0E"/><path d="M62 26H84V38H62Z" fill="#E07A1F"/><path d="M22 66C35 58 48 74 61 66S88 58 100 66V94A10 10 0 0 1 90 104H32A10 10 0 0 1 22 94Z" fill="#F6C445"/>',
+}
+
+st.html("""<style>
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Figtree:wght@400;500;600;700&display=swap');
+.stApp {background-color:#FFF0CC; background-image:__K_LATAR__; background-size:64px;}
+[data-testid="stHeader"] {background:transparent;}
+.block-container {padding-top:3rem; padding-bottom:2.5rem; max-width:1200px;}
+.jt, .jt p, .jt small, .jt li {font-family:Figtree,sans-serif; color:#4A2410;}
+.jt h1, .jt h2, .jt h3, .jt h4, .jt .besar {font-family:'Baloo 2',Figtree,sans-serif; color:#4A2410; margin:0; padding:0; letter-spacing:0;}
+
+/* Pembuka */
+.hero {position:relative; overflow:hidden; border-radius:28px; background-color:#5B2C0E; background-image:__K_HERO__; background-size:72px; display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); align-items:center;}
+.hero .teks {padding:36px 0 40px 40px; position:relative;}
+.hero h1 {color:#FFD879; font-weight:800; font-size:clamp(34px,5vw,58px); line-height:1.02;}
+.hero p {color:#FFF1D6; font-size:17px; line-height:1.6; max-width:46ch; margin:14px 0 0;}
+.hero img {display:block; width:100%; height:auto;}
+
+/* Angka utama */
+.angka {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); background:#FFFDF7; border-radius:24px; margin-top:-2px; box-shadow:0 3px 0 #EBC77E;}
+.angka > div {padding:20px 22px 18px; border-left:2px dashed #EBC77E;}
+.angka > div:first-child {border-left:0;}
+.angka small {font-size:14px; line-height:1.45; display:block; color:#6E4422;}
+.angka .besar {font-weight:800; font-size:36px; line-height:1.15; color:#A8480F; display:block;}
+.angka .hias {height:26px; margin-bottom:8px; display:flex; align-items:center;}
+.deret {width:220px; max-width:100%; aspect-ratio:10/1; container-type:inline-size; background-size:10% 100%; background-repeat:repeat-x;}
+.deret > div {height:100%; background-size:10cqw 100%; background-repeat:repeat-x;}
+.jalur {position:relative; height:8px; width:100%; border-radius:9px; background:#F0D9AC;}
+.jalur i {position:absolute; inset:0 auto 0 0; border-radius:9px; background:#E07A1F;}
+.jalur img {position:absolute; width:46px; max-width:none; top:-11px; margin-left:-20px;}
+
+/* Menu halaman */
+[role="tablist"] {gap:8px !important; background:#5B2C0E; border-radius:18px; padding:8px !important; border:0 !important; overflow-x:auto; scrollbar-width:none;}
+[data-testid="stTab"] {height:auto !important; padding:10px 20px !important; border-radius:12px; flex:1 0 auto; justify-content:center; margin:0 !important; transition:background .15s;}
+[data-testid="stTab"] p {font-family:Figtree,sans-serif; font-size:16px !important; font-weight:600; color:#FFE9BF !important;}
+[data-testid="stTab"]:hover {background:#7A3E12;}
+[data-testid="stTab"][aria-selected="true"] {background:#F6C445;}
+[data-testid="stTab"][aria-selected="true"] p {color:#4A2410 !important;}
+[data-testid="stTab"]:focus-visible {outline:3px solid #FFF6E3; outline-offset:-3px;}
+[data-testid="stTabs"] .react-aria-SelectionIndicator {display:none;}
+[data-testid="stTabs"] > div:first-of-type {border:0 !important;}
+
+[data-testid^="stTabsScroll"] {background:#5B2C0E !important; color:#FFD879 !important; height:58px !important; border-radius:18px;}
+.hp {display:none;}
+
+/* Spanduk tiap halaman */
+.spanduk {display:grid; grid-template-columns:minmax(0,1fr) 132px; gap:20px; align-items:center; border-radius:24px; padding:22px 30px; background-color:var(--b); background-image:var(--k); background-size:60px;}
+.spanduk h2 {font-weight:800; font-size:clamp(25px,3.4vw,36px); line-height:1.12; color:var(--t);}
+.jt.spanduk p {font-size:16.5px; line-height:1.55; margin:6px 0 0; max-width:64ch; color:var(--t);}
+
+/* Panel grafik dengan tepi batik */
+[class*="st-key-p_"] {position:relative; overflow:hidden; border-radius:22px; padding:44px 26px 24px !important; background:#FFFDF7; box-shadow:0 3px 0 #EBC77E;}
+[class*="st-key-p_"]::before {content:""; position:absolute; inset:0 0 auto 0; height:20px; background-color:#A8480F; background-image:__K_TEPI__; background-size:20px;}
+[class*="st-key-p_"][class*="kuning"] {background:#FFDF8E;}
+[class*="st-key-p_"][class*="kuning"]::before {background-color:#5B2C0E;}
+[class*="st-key-p_"][class*="jingga"] {background:#FFE3BC;}
+[class*="st-key-p_"][class*="jingga"]::before {background-color:#E07A1F;}
+[class*="st-key-p_"][class*="tanah"] {background:#FBEBCB;}
+[class*="st-key-p_"][class*="tanah"]::before {background-color:#7A3E12;}
+.kepala h3 {font-weight:700; font-size:25px; line-height:1.2;}
+.jt.kepala p {font-size:15.5px; line-height:1.55; margin:5px 0 0; color:#6E4422; max-width:78ch;}
+.catatan {background:#FFEFC6; border-radius:14px; padding:11px 16px; font-size:15.5px; line-height:1.55;}
+[class*="kuning"] .catatan, [class*="jingga"] .catatan {background:#FFF8E8;}
+
+/* Profil daerah */
+.profil .puncak {background:#5B2C0E; border-radius:16px; padding:14px 18px; display:flex; justify-content:space-between; align-items:center; gap:14px;}
+.profil .puncak small {color:#FFE9BF; font-size:14px; display:block; line-height:1.35;}
+.profil .puncak .besar {color:#FFD879; font-weight:800; font-size:31px; line-height:1.15; display:block;}
+.profil .kanan {text-align:right;}
+.jt.profil dl {margin:10px 0 0 !important; padding:0; font-family:Figtree,sans-serif; color:#4A2410;}
+.profil dl div {display:flex; justify-content:space-between; gap:14px; padding:10px 2px; border-bottom:2px dotted #E3BE78; font-size:15.5px;}
+.profil dl div:last-child {border:0;}
+.profil dt {color:#6E4422; margin:0;} .profil dd {margin:0; font-weight:700; text-align:right;}
+
+/* Kelompok wilayah */
+.kel {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px;}
+.kel article {border-radius:20px; background:var(--b); overflow:hidden; display:flex; flex-direction:column;}
+.kel header {background:var(--w); padding:12px 20px; display:flex; justify-content:space-between; align-items:center; gap:10px;}
+.kel header h4 {color:var(--t); font-size:22px; font-weight:700;}
+.kel header span {color:var(--t); font-weight:600; font-size:15px; white-space:nowrap;}
+.kel .isi {padding:14px 20px 18px;}
+.jt.kel p {margin:0 0 10px; font-size:15.5px; line-height:1.55;}
+.jt.kel .daerah {margin:0; font-size:14px; color:#6E4422;}
+
+/* Harga */
+.tarif {display:grid; gap:12px;}
+.tarif .baris {display:grid; grid-template-columns:230px minmax(0,1fr) 128px; gap:18px; align-items:center; background:#FFFDF7; border-radius:16px; padding:14px 18px;}
+.tarif h4 {font-size:18px; font-weight:700; line-height:1.2;}
+.tarif small {font-size:14px; color:#6E4422;} .tarif a {color:#A8480F; font-weight:600;}
+.tarif .batang {display:grid; gap:5px;}
+.tarif .batang div {height:27px; border-radius:0 14px 14px 0; font:700 14.5px/27px Figtree,sans-serif; padding-left:11px; white-space:nowrap; box-sizing:border-box;}
+.tarif .beli {background:#F6C445; color:#4A2410;} .tarif .jual {background:#A8480F; color:#FFF6E3;}
+.tarif .kosong {color:#6E4422; font-weight:500 !important; border:2px dashed #DDB870; line-height:23px !important; width:270px; max-width:100%;}
+.tarif .selisih {text-align:right;} .tarif .selisih .besar {display:block; font-weight:800; font-size:23px; color:#A8480F; line-height:1.15;}
+.legenda {display:flex; flex-wrap:wrap; gap:6px 20px; margin:0 0 2px; font:600 15px Figtree,sans-serif; color:#4A2410;}
+.legenda i {display:inline-block; width:15px; height:15px; border-radius:4px; margin-right:7px; vertical-align:-2px;}
+.nota {background:#FFFDF7; padding:22px 24px 30px; filter:drop-shadow(0 3px 0 #DDA93B); --g:12px; -webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/var(--g) 100%; mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/var(--g) 100%;}
+.nota .harga {text-align:center; border-bottom:2px dashed #DDB870; padding-bottom:12px; margin-bottom:8px;}
+.nota .harga .besar {font-size:46px; font-weight:800; line-height:1.05; color:#A8480F; display:block;}
+.nota .harga small {font-size:15px;}
+.nota table {width:100%; border-collapse:collapse; font-family:Figtree,sans-serif; color:#4A2410; font-size:15px; border:0;}
+.nota td {padding:5px 0; border:0;} .nota td:last-child {text-align:right; font-weight:600; font-variant-numeric:tabular-nums;}
+.nota .tolak td {color:#87603C; font-weight:400 !important;}
+.nota .pisah td {border-top:2px dashed #DDB870; padding-top:10px;} .nota .akhir td {font-weight:800; font-size:17px;}
+.minat {display:flex; align-items:center; gap:18px; flex-wrap:wrap;}
+.minat .besar {font-size:46px; font-weight:800; line-height:1; color:#A8480F;}
+.minat small {font-size:15px; display:block; margin-bottom:5px;}
+.minat .deret {width:230px;}
+
+[class*="kuning"] [data-testid="stSlider"] {background:#FFF8E8; border-radius:14px; padding:10px 22px 14px;}
+
+/* Cara kerja */
+.langkah {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px;}
+.langkah article {border-radius:20px; padding:20px 22px; background:var(--b);}
+.langkah h4 {font-size:21px; font-weight:700; color:var(--t); margin:8px 0 4px;}
+.jt.langkah p {margin:0; font-size:15.5px; line-height:1.55; color:var(--t);}
+.langkah img {width:62px; display:block;}
+.jeriken {text-align:center;} .jeriken img {width:min(230px,70%);}
+.riwayat {display:grid; gap:8px;}
+.riwayat div {display:flex; justify-content:space-between; gap:12px; background:#FFFDF7; border-radius:12px; padding:10px 16px; font:500 15.5px Figtree,sans-serif; color:#4A2410;}
+.riwayat b {text-align:right;}
+.tepi {height:26px; border-radius:13px; background-color:#5B2C0E; background-image:__K_TEPI__; background-size:26px;}
+[data-testid="stExpander"] details {background:#FFFDF7; border-radius:16px; border-color:#EBC77E;}
+
+@media (max-width:820px) {
+  .hero {grid-template-columns:1fr;} .hero .teks {padding:26px 24px 0;} .hero p {font-size:16px;}
+  .angka {grid-template-columns:repeat(2,minmax(0,1fr));} .angka > div {padding:16px;} .angka > div:nth-child(3) {border-left:0;} .angka > div:nth-child(n+3) {border-top:2px dashed #EBC77E;}
+  .angka .besar {font-size:28px;} .deret {width:100%;} 
+  .spanduk {grid-template-columns:minmax(0,1fr) 74px; padding:18px 20px; gap:12px;}
+  [class*="st-key-p_"] {padding:38px 16px 18px !important;}
+  .kel, .langkah {grid-template-columns:1fr;} .kepala h3 {font-size:22px;}
+  .tarif .baris {grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; padding:14px;} .tarif .batang {grid-column:1/-1; grid-row:2;}
+  .tarif .selisih .besar {font-size:19px;}
+  [data-testid="stTab"] {padding:9px 14px !important;}
+  .hp {display:inline;} .st-key-audit {overflow-x:auto;} .st-key-audit > * {min-width:660px;}
+}
+@media (max-width:560px) {.st-key-peta_potensi {margin:-64px 0 -56px;} .st-key-peta_kelompok {margin-bottom:-70px;}}
+</style>""".replace("__K_LATAR__", kawung("#E9BE62", .28)).replace("__K_HERO__", kawung("#8A4A18", .5)).replace("__K_TEPI__", kawung("#FFD879", .9, 28)))
+
+
+def html(isi):
+    st.html(isi)
+
+
+def panel(nama, warna="putih"):
+    """Kotak grafik dengan tepi batik. warna: putih, kuning, jingga, atau tanah."""
+    return st.container(key=f"p_{nama}_{warna}")
+
+
+def judul(teks, keterangan=""):
+    html(f'<div class="jt kepala"><h3>{teks}</h3>{f"<p>{keterangan}</p>" if keterangan else ""}</div>')
+
+
+def spanduk(ikon, teks, keterangan, latar, tulisan, motif):
+    html(f'<div class="jt spanduk" style="--b:{latar};--t:{tulisan};--k:{kawung(motif, .32)}">'.replace('--k:url("', "--k:url('").replace('")">', "')\">") +
+         f'<div><h2>{teks}</h2><p>{keterangan}</p></div>{ilustrasi(IKON[ikon], "0 0 120 116", gaya="width:100%")}</div>')
 
 
 def tampil(gambar, tinggi, kunci, **tata_letak):
     """Tampilkan grafik Plotly dengan gaya yang seragam."""
     gambar.update_layout(height=tinggi, margin=dict(l=8, r=8, t=10, b=8), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                         font=dict(color="#4A2410", size=13), separators=",.", hoverlabel=dict(bgcolor="#4A2410", font=dict(color="#FFF6E3")),
-                         legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, title_text=""), dragmode=False)
-    gambar.update_xaxes(gridcolor="#F1E1C2", zeroline=False, automargin=True)
-    gambar.update_yaxes(gridcolor="#F1E1C2", zeroline=False, automargin=True)
+                         font=dict(family="Figtree, sans-serif", color="#4A2410", size=14), separators=",.", hoverlabel=dict(bgcolor="#4A2410", font=dict(family="Figtree, sans-serif", color="#FFF6E3", size=14)),
+                         legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, title_text=""), dragmode=False, barcornerradius=7)
+    gambar.update_xaxes(gridcolor="#EBD3A0", zeroline=False, automargin=True, fixedrange=True)
+    gambar.update_yaxes(gridcolor="#EBD3A0", zeroline=False, automargin=True, fixedrange=True)
     gambar.update_layout(**tata_letak)
     st.plotly_chart(gambar, width="stretch", key=kunci, theme=None, config={"displayModeBar": False, "scrollZoom": False})
 
 
 def catatan(teks):
-    st.markdown(f'<div class="catatan">{teks}</div>', unsafe_allow_html=True)
+    html(f'<div class="jt catatan">{teks}</div>')
+
+
+def penggeser(label, awal, akhir, nilai, langkah):
+    """Penggeser dengan angka rupiah yang memakai titik ribuan."""
+    return st.select_slider(label, list(range(awal, akhir + 1, langkah)), value=nilai, format_func=rupiah)
 
 
 def gambar_peta(warna, teks, sorot=None):
-    """Peta dari garis batas di data/batas.geojson. warna dan teks: {nama daerah: nilai}."""
+    """Peta dari garis batas pada BATAS. warna dan teks: {nama daerah: nilai}."""
     gambar = go.Figure()
     for f in sorted(batas["features"], key=lambda f: f["id"] == sorot):
         x, y = [], []
@@ -306,32 +484,40 @@ def gambar_peta(warna, teks, sorot=None):
             x += [t[0] for t in titik] + [None]
             y += [t[1] for t in titik] + [None]
         nama_d = f["id"]
-        gambar.add_trace(go.Scatter(x=x, y=y, mode="lines", fill="toself", fillcolor=warna.get(nama_d, "#FFFDF7"), hoveron="fills", hoverinfo="text", name=nama_d,
+        if nama_d == sorot:  # garis terang di luar garis gelap supaya daerah terpilih menonjol
+            gambar.add_trace(go.Scatter(x=x, y=y, mode="lines", line=dict(color="#FFFDF7", width=8), hoverinfo="skip", showlegend=False))
+        gambar.add_trace(go.Scatter(x=x, y=y, mode="lines", fill="toself", fillcolor=warna.get(nama_d, "#EFE3C8"), hoveron="fills", hoverinfo="text", name=nama_d,
                                     text=teks.get(nama_d, f"<b>{nama_d}</b><br>Belum ada datanya"), showlegend=False,
-                                    line=dict(color="#2E1406" if nama_d == sorot else "#FFF6E3", width=3 if nama_d == sorot else 1)))
+                                    line=dict(color="#2E1406" if nama_d == sorot else "#FFF6E3", width=3.5 if nama_d == sorot else 1.2)))
     return gambar
 
 
 SUMBU_PETA = dict(xaxis=dict(visible=False, fixedrange=True), yaxis=dict(visible=False, fixedrange=True, scaleanchor="x", scaleratio=1.008))
 
+PESAWAT = '<path d="M-60 8C-60-6-40-12-20-12H45C62-12 72-3 72 3S60 14 45 14H-40C-52 14-60 12-60 8Z" fill="#FFF6E3"/><path d="M-59 2-76-34H-58L-33-11Z" fill="#E07A1F"/><path d="M0 4-34 42H-15L31 4Z" fill="#E07A1F"/><path d="M-57 9C-20 5 30 5 71 5 69 11 58 14 45 14H-40C-50 14-56 12-57 9Z" fill="#F2A03D"/><g fill="#5B2C0E"><circle cx="-22" cy="-3" r="2.8"/><circle cx="-10" cy="-3" r="2.8"/><circle cx="2" cy="-3" r="2.8"/><circle cx="14" cy="-3" r="2.8"/><circle cx="26" cy="-3" r="2.8"/><path d="M48-8C56-7 62-3 65 0H48Z"/></g>'
+ILUSTRASI = ilustrasi(f"""<style>.t{{animation:t 3.2s ease-in infinite}}@keyframes t{{0%{{transform:translateY(-6px);opacity:0}}25%{{opacity:1}}80%{{transform:translateY(40px);opacity:1}}100%{{transform:translateY(44px);opacity:0}}}}@media(prefers-reduced-motion:reduce){{.t{{animation:none}}}}</style>
+<circle cx="408" cy="128" r="112" fill="#F2A03D"/><circle cx="408" cy="128" r="86" fill="#F6C445"/>
+<path d="M150 232C196 176 262 268 318 214S372 126 420 108" fill="none" stroke="#A8480F" stroke-width="32" stroke-linecap="round"/>
+<path d="M150 230C196 172 262 262 318 208S372 120 420 104" fill="none" stroke="#FFD879" stroke-width="22" stroke-linecap="round"/>
+<path d="M170 212C206 184 260 246 306 212" fill="none" stroke="#FFF6E3" stroke-width="4" stroke-linecap="round" opacity=".8"/>
+<g transform="translate(440 92) rotate(-20) scale(1.25)">{PESAWAT}</g>
+<path d="M64 318C52 302 62 290 72 278 74 292 84 292 86 280 98 292 96 308 90 318ZM128 320C112 300 126 286 138 268 141 286 153 286 156 272 172 290 168 308 160 320ZM202 318C190 302 200 290 210 278 212 292 222 292 224 280 236 292 234 308 228 318Z" fill="#E07A1F"/>
+<path d="M44 226H252C252 272 210 296 148 296S44 272 44 226Z" fill="#2E1406"/><path d="M8 218C8 206 34 206 44 222V236C26 238 8 232 8 218ZM288 218C288 206 262 206 252 222V236C270 238 288 232 288 218Z" fill="#A8480F"/>
+<ellipse cx="148" cy="226" rx="104" ry="19" fill="#7A3E12"/><ellipse cx="148" cy="228" rx="92" ry="14" fill="#F2A03D"/><ellipse cx="136" cy="226" rx="58" ry="7" fill="#FFD879"/>
+<g class="t"><path transform="translate(296 226)" d="{TETES}" fill="#FFD879"/></g>
+<g fill="#FFD879"><path transform="translate(330 250) scale(.7)" d="{TETES}"/><path transform="translate(80 170) scale(.8)" d="{TETES}"/><path transform="translate(228 156) scale(.62)" d="{TETES}"/></g>""", "0 0 560 340", "Minyak dari wajan berubah menjadi jejak pesawat")
 
 total = kab["potensi_l_bulan"].sum()
 bagian_saf = total * 12 / 365 / 1000 * 0.595 / 887 * 100  # 0,595 L bioavtur per L jelantah; target 887 kL per hari
 
-st.markdown(
-    f"""
-<div class="hero"><h1>Jelantah dari dapur, bahan bakar untuk pesawat</h1>
-<p>Setiap bulan, rumah tangga di Jawa Tengah diperkirakan menghasilkan <b>{angka(total / 1e6, 1)} juta liter</b> minyak jelantah.
-JelanTrack menunjukkan di mana jelantah itu berada, bank sampah mana yang siap menampungnya, dan berapa nilainya bagi warga.</p></div>
-<div class="kpi">
-<div class="kartu" style="--w:{TUA}"><small>Potensi jelantah</small><strong>{angka(total / 1e6, 1)} juta L</strong><small>per bulan, kisaran 10,4–13,6 juta</small></div>
-<div class="kartu" style="--w:{BATA}"><small>Rumah tangga yang membuangnya</small><strong>80,5%</strong><small>dari yang menghasilkan jelantah, survei Jawa-Bali</small></div>
-<div class="kartu" style="--w:{ORANYE}"><small>Bank sampah yang aktif</small><strong>{angka(kab["bsu_aktif"].sum())}</strong><small>unit, calon titik setor jelantah</small></div>
-<div class="kartu" style="--w:{KUNING}"><small>Sumbangan ke bioavtur</small><strong>{angka(bagian_saf, 1)}%</strong><small>dari target Kilang Cilacap 2029, bila semua terkumpul</small></div>
-</div>
-""",
-    unsafe_allow_html=True,
-)
+html(f"""<div class="jt hero"><div class="teks"><h1>JelanTrack Jawa Tengah</h1>
+<p>Dashboard potensi, harga, dan setoran minyak jelantah, dari wajan di dapur sampai menjadi bahan bakar pesawat. Rumah tangga di Jawa Tengah diperkirakan menghasilkan {angka(total / 1e6, 1)} juta liter jelantah setiap bulan.</p></div>{ILUSTRASI}</div>""")
+html(f"""<div class="jt angka">
+<div><div class="hias">{ilustrasi(f'''<path d="{TETES}" fill="#A8480F"/><path transform="translate(26 3) scale(.88)" d="{TETES}" fill="#E07A1F"/><path transform="translate(50 6) scale(.76)" d="{TETES}" fill="#F6C445"/>''', "0 0 96 26", gaya=f"height:26px")}</div><span class="besar">{angka(total / 1e6, 1)} juta L</span><small>potensi jelantah per bulan, kisaran 10,4–13,6 juta liter</small></div>
+<div><div class="hias">{deret(80.52, RUMAH, TUA)}</div><span class="besar">80,5%</span><small>rumah tangga penghasil jelantah masih membuangnya, survei Jawa-Bali</small></div>
+<div><div class="hias">{ilustrasi(f'''<path d="M2 11 14 1 26 11V25H2Z" fill="#E07A1F"/><path transform="translate(8 9) scale(.5)" d="{TETES}" fill="#FFF6E3"/><path d="M34 11 46 1 58 11V25H34Z" fill="#F6C445"/><path transform="translate(40 9) scale(.5)" d="{TETES}" fill="#5B2C0E"/>''', "0 0 60 26", gaya=f"height:26px")}</div><span class="besar">{angka(kab["bsu_aktif"].sum())}</span><small>bank sampah aktif yang bisa menjadi titik setor</small></div>
+<div><div class="hias"><div class="jalur"><i style="width:{bagian_saf:.1f}%"></i>{ilustrasi(f'''{PESAWAT.replace("#FFF6E3", "#5B2C0E").replace('<g fill="#5B2C0E">', '<g fill="#FFD879">')}''', "-80 -46 156 92", gaya=f"left:{bagian_saf:.1f}%")}</div></div><span class="besar">{angka(bagian_saf, 1)}%</span><small>target bioavtur Kilang Cilacap 2029 yang bisa dipenuhi bila semua terkumpul</small></div>
+</div>""")
 
 tab_peta, tab_wilayah, tab_harga, tab_pantau, tab_cara = st.tabs(["Peta potensi", "Klasterisasi wilayah", "Harga jelantah", "Pantauan data", "Cara kerja"])
 
@@ -339,234 +525,254 @@ tab_peta, tab_wilayah, tab_harga, tab_pantau, tab_cara = st.tabs(["Peta potensi"
 # 4A. PETA POTENSI
 # ------------------------------------------------------------------
 with tab_peta:
-    kiri, kanan = st.columns([3, 2], gap="large")
-    with kanan:
-        st.subheader("Rincian daerah")
+    spanduk("peta", "Potensi Jelantah di 34 Kabupaten/Kota", "Pilih satu daerah untuk melihat banyaknya jelantah, jumlah bank sampah, dan kesiapannya.", "#E07A1F", "#2E1406", "#A8480F")
+    kiri, kanan = st.columns([3, 2], gap="medium")
+    with kanan, panel("profil"):
         nama = sorted(kab["daerah"])
+        tempat_judul = st.empty()
         pilihan = st.selectbox("Pilih daerah", nama, index=nama.index("Kab. Cilacap"))
         d = kab.set_index("daerah").loc[pilihan]
+        tempat_judul.html(f'<div class="jt kepala"><h3>Profil {pilihan}</h3></div>')
         rincian = {
-            "Jelantah per bulan": f"{angka(d.potensi_l_bulan)} L",
-            "Kisaran": f"{angka(d.potensi_rendah / 1000)}–{angka(d.potensi_tinggi / 1000)} ribu L",
+            "Kisaran potensi": f"{angka(d.potensi_rendah / 1000)}–{angka(d.potensi_tinggi / 1000)} ribu L",
             "Bank sampah aktif": angka(d.bsu_aktif),
             "Bank sampah tidak aktif": angka(d.bsu_nonaktif),
             "Bank sampah per 100 ribu orang": angka(d.bsu_per_100rb, 1),
             "Jarak ke Kilang Cilacap": f"{angka(d.jarak_cilacap_km)} km",
             "Kelompok wilayah": d.kelompok,
-            "Peringkat kesiapan": f"{d.peringkat} dari {len(kab)}",
         }
-        st.table(pd.DataFrame({"Keterangan": list(rincian), pilihan: list(rincian.values())}).set_index("Keterangan"))
-    with kiri:
-        st.subheader("Di mana jelantahnya?")
-        isi = {"Jelantah per bulan (ribu liter)": ("potensi_l_bulan", 1000), "Bank sampah aktif": ("bsu_aktif", 1), "Kesiapan lokasi (0–100)": ("skor", 1)}
-        judul = st.selectbox("Isi peta", list(isi))
-        kolom, pembagi = isi[judul]
+        html(f"""<div class="jt profil"><div class="puncak"><div><small>Jelantah per bulan</small><span class="besar">{angka(d.potensi_l_bulan / 1000)} ribu L</span></div>
+<div class="kanan"><small>Peringkat kesiapan</small><span class="besar">{d.peringkat} dari {len(kab)}</span></div></div><dl>{"".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in rincian.items())}</dl></div>""")
+    with kiri, panel("peta"):
+        isi = {"Potensi jelantah": ("potensi_l_bulan", 1000, "Peta Potensi Jelantah (Ribu Liter per Bulan)"), "Bank sampah aktif": ("bsu_aktif", 1, "Peta Jumlah Bank Sampah Aktif"), "Skor kesiapan": ("skor", 1, "Peta Skor Kesiapan Lokasi (0–100)")}
+        tempat_judul = st.empty()
+        kolom, pembagi, judul_peta = isi[st.selectbox("Isi peta", list(isi))]
+        tempat_judul.html(f'<div class="jt kepala"><h3>{judul_peta}</h3></div>')
         nilai = kab.set_index("daerah")[kolom] / pembagi
         posisi = np.sqrt((nilai - nilai.min()) / (nilai.max() - nilai.min()))  # akar kuadrat agar daerah kecil tetap terlihat bedanya
         warna_peta = dict(zip(nilai.index, sample_colorscale(GRADASI, posisi.tolist())))
         teks_peta = {r.daerah: f"<b>{r.daerah}</b><br>{angka(r.potensi_l_bulan)} L per bulan<br>{angka(r.bsu_aktif)} bank sampah aktif<br>Skor kesiapan {angka(r.skor, 1)}" for r in kab.itertuples()}
-        tampil(gambar_peta(warna_peta, teks_peta, pilihan), 400, "peta_potensi", **SUMBU_PETA)
-        st.markdown(f'<div style="height:10px;border-radius:9px;background:linear-gradient(90deg,{",".join(GRADASI)})"></div><div style="display:flex;justify-content:space-between;font-size:13px;color:#87603C"><span>{angka(nilai.min())}</span><span>{angka(nilai.max())}</span></div>', unsafe_allow_html=True)
+        tampil(gambar_peta(warna_peta, teks_peta, pilihan), 372, "peta_potensi", **SUMBU_PETA)
+        html(f'<div class="jt"><div style="height:14px;border-radius:9px;background:linear-gradient(90deg,{",".join(GRADASI)})"></div><div style="display:flex;justify-content:space-between;font-size:14px;margin-top:4px"><span>Terendah {angka(nilai.min())}</span><span>Tertinggi {angka(nilai.max())}</span></div></div>')
 
-    st.subheader("Sepuluh daerah paling siap untuk memulai")
-    st.caption("Skor 0–100 menggabungkan banyaknya jelantah, kekuatan jaringan bank sampah, dan kedekatan dengan Kilang Cilacap.")
-    atas = kab.nsmallest(10, "peringkat")[::-1]
-    gambar = go.Figure(go.Bar(x=atas["skor"], y=atas["daerah"], orientation="h", marker=dict(color=atas["skor"], colorscale=GRADASI[1:]), text=[angka(v, 1) for v in atas["skor"]], textposition="outside", hovertemplate="%{y}: %{x:.1f}<extra></extra>"))
-    tampil(gambar, 380, "skor", xaxis=dict(range=[0, 108], visible=False), yaxis=dict(showgrid=False))
+    with panel("skor", "jingga"):
+        judul("Sepuluh Daerah dengan Skor Kesiapan Tertinggi", "Skor 0–100 menggabungkan banyaknya jelantah, kekuatan jaringan bank sampah, dan kedekatan dengan Kilang Cilacap.")
+        atas = kab.nsmallest(10, "peringkat")[::-1]
+        gambar = go.Figure(go.Bar(x=atas["skor"], y=atas["daerah"], orientation="h", marker=dict(color=[BATA if d_ == pilihan else ORANYE if s_ >= atas["skor"].median() else JINGGA for d_, s_ in zip(atas["daerah"], atas["skor"])]), text=[f"<b>{angka(v, 1)}</b>" for v in atas["skor"]], textposition="outside", hovertemplate="%{y}: %{x:.1f}<extra></extra>"))
+        tampil(gambar, 420, "skor", bargap=0.28, xaxis=dict(range=[0, 108], visible=False), yaxis=dict(showgrid=False, ticksuffix="  "))
 
-    with st.expander("Lihat semua daerah"):
+    with st.expander("Tabel potensi jelantah semua daerah"):
         st.dataframe(kab[["daerah", "potensi_l_bulan", "bsu_aktif", "bsu_nonaktif", "skor", "kelompok"]].rename(columns={"daerah": "Daerah", "potensi_l_bulan": "Jelantah (L/bulan)", "bsu_aktif": "Bank sampah aktif", "bsu_nonaktif": "Tidak aktif", "skor": "Skor kesiapan", "kelompok": "Kelompok"}), hide_index=True, width="stretch")
 
 # ------------------------------------------------------------------
 # 4B. KLASTERISASI WILAYAH
 # ------------------------------------------------------------------
 with tab_wilayah:
-    st.subheader("Setiap wilayah butuh langkah yang berbeda")
-    st.caption("Daerah dengan warna sama punya kondisi yang mirip: banyaknya jelantah, jumlah bank sampah, dan seberapa banyak yang masih aktif.")
-    gambar = gambar_peta({r.daerah: WARNA_KELOMPOK[r.kelompok] for r in kab.itertuples()}, {r.daerah: f"<b>{r.daerah}</b><br>{r.kelompok}" for r in kab.itertuples()})
-    for nama_kel, warna in WARNA_KELOMPOK.items():  # keterangan warna
-        gambar.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=nama_kel, marker=dict(color=warna, size=13, symbol="square")))
-    tampil(gambar, 460, "peta_kelompok", **SUMBU_PETA)
+    spanduk("wilayah", "Empat Kelompok Wilayah Jelantah", "Daerah yang kondisinya mirip dikumpulkan dalam satu kelompok, supaya langkahnya bisa disesuaikan.", "#A8480F", "#FFF6E3", "#7A3E12")
+    with panel("kelompok"):
+        judul("Peta Kelompok Kabupaten/Kota", "Warna yang sama berarti banyaknya jelantah, jumlah bank sampah, dan keaktifannya mirip.")
+        gambar = gambar_peta({r.daerah: WARNA_KELOMPOK[r.kelompok] for r in kab.itertuples()}, {r.daerah: f"<b>{r.daerah}</b><br>{r.kelompok}" for r in kab.itertuples()})
+        for nama_kel, warna in WARNA_KELOMPOK.items():  # keterangan warna
+            gambar.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=nama_kel, marker=dict(color=warna, size=15, symbol="square")))
+        tampil(gambar, 470, "peta_kelompok", **SUMBU_PETA)
 
-    lajur = st.columns(2, gap="medium")
-    for i, (nama_kel, (ciri, langkah)) in enumerate(KELOMPOK.items()):
-        g = kab[kab["kelompok"] == nama_kel].sort_values("potensi_l_bulan", ascending=False)
-        lajur[i % 2].markdown(
-            f"""<div class="kel" style="--w:{WARNA_KELOMPOK[nama_kel]}"><h4>{nama_kel}</h4>
-<small>{len(g)} daerah · {angka(g["potensi_l_bulan"].sum() / 1e6, 1)} juta L per bulan · {angka(g["bsu_aktif"].sum())} bank sampah aktif</small>
-<p>{ciri}</p><p class="langkah"><b>Langkahnya:</b> {langkah}</p><p><small>{", ".join(g["daerah"].str.replace("Kab. ", ""))}</small></p></div>""",
-            unsafe_allow_html=True)
+    with panel("ciri", "tanah"):
+        judul("Ciri dan Langkah Tiap Kelompok Wilayah")
+        kartu = ""
+        for nama_kel, (ciri, langkah) in KELOMPOK.items():
+            g = kab[kab["kelompok"] == nama_kel].sort_values("potensi_l_bulan", ascending=False)
+            tulisan = "#FFF6E3" if nama_kel == "Potensi besar" else "#2E1406"
+            kartu += f"""<article style="--w:{WARNA_KELOMPOK[nama_kel]};--b:#FFFDF7;--t:{tulisan}"><header><h4>{nama_kel}</h4><span>{len(g)} daerah</span></header><div class="isi">
+<p><b>{angka(g["potensi_l_bulan"].sum() / 1e6, 1)} juta liter</b> per bulan dan <b>{angka(g["bsu_aktif"].sum())}</b> bank sampah aktif. {ciri}</p>
+<p><b>Langkahnya:</b> {langkah}</p><p class="daerah">{", ".join(g["daerah"].str.replace("Kab. ", ""))}</p></div></article>"""
+        html(f'<div class="jt kel">{kartu}</div>')
 
-    st.subheader("Jelantah banyak belum tentu bank sampahnya banyak")
-    st.caption("Makin ke kanan, makin banyak jelantahnya. Makin ke atas, makin rapat bank sampahnya.")
-    gambar = go.Figure()
-    for (nama_kel, warna), simbol in zip(WARNA_KELOMPOK.items(), ["circle", "triangle-up", "square", "diamond"]):
-        g = kab[kab["kelompok"] == nama_kel]
-        gambar.add_trace(go.Scatter(x=g["potensi_l_bulan"] / 1000, y=g["bsu_per_100rb"], mode="markers", name=nama_kel, text=g["daerah"], marker=dict(color=warna, symbol=simbol, size=13, line=dict(color=TUA, width=0.8)), hovertemplate="<b>%{text}</b><br>%{x:,.0f} ribu L per bulan<br>%{y:.1f} bank sampah per 100 ribu orang<extra></extra>"))
-    for nama_d, geser in {"Kab. Cilacap": 20, "Kota Semarang": 20, "Kab. Brebes": -20, "Kab. Banyumas": -20}.items():
-        b = kab.set_index("daerah").loc[nama_d]
-        gambar.add_annotation(x=b.potensi_l_bulan / 1000, y=math.log10(b.bsu_per_100rb), text=nama_d.replace("Kab. ", ""), showarrow=False, yshift=geser)
-    tampil(gambar, 440, "sebaran", xaxis_title="Jelantah (ribu liter per bulan)", yaxis=dict(type="log", title="Bank sampah per 100 ribu orang", tickvals=[0.1, 1, 10, 100], ticktext=["0,1", "1", "10", "100"], gridcolor="#F1E1C2"))
+    with panel("sebaran"):
+        judul("Sebaran Potensi Jelantah dan Kepadatan Bank Sampah", "Makin ke kanan, makin banyak jelantahnya. Makin ke atas, makin rapat bank sampahnya.")
+        gambar = go.Figure()
+        for (nama_kel, warna), simbol in zip(WARNA_KELOMPOK.items(), ["circle", "triangle-up", "square", "diamond"]):
+            g = kab[kab["kelompok"] == nama_kel]
+            gambar.add_trace(go.Scatter(x=g["potensi_l_bulan"] / 1000, y=g["bsu_per_100rb"], mode="markers", name=nama_kel, text=g["daerah"], marker=dict(color=warna, symbol=simbol, size=16, line=dict(color=TUA, width=1)), hovertemplate="<b>%{text}</b><br>%{x:,.0f} ribu L per bulan<br>%{y:.1f} bank sampah per 100 ribu orang<extra></extra>"))
+        for nama_d, geser in {"Kab. Cilacap": 20, "Kota Semarang": 20, "Kab. Brebes": -20, "Kab. Banyumas": -20}.items():
+            b = kab.set_index("daerah").loc[nama_d]
+            gambar.add_annotation(x=b.potensi_l_bulan / 1000, y=math.log10(b.bsu_per_100rb), text=f"<b>{nama_d.replace('Kab. ', '')}</b>", showarrow=False, yshift=geser)
+        tampil(gambar, 460, "sebaran", xaxis_title="Jelantah (ribu liter per bulan)", yaxis=dict(type="log", title="Bank sampah per 100 ribu orang", tickvals=[0.1, 1, 10, 100], ticktext=["0,1", "1", "10", "100"], gridcolor="#EBD3A0"))
 
 # ------------------------------------------------------------------
 # 4C. HARGA JELANTAH
 # ------------------------------------------------------------------
 with tab_harga:
-    st.subheader("Jelantahmu ada harganya")
-    st.caption("Harga per liter menurut laporan media 2025–2026. Kota dan waktunya berbeda, jadi bandingkan sebagai gambaran. Harga jual UCollect tidak dipublikasikan.")
-    lap = csv["harga_lapangan"][::-1].reset_index(drop=True)
-    gambar = go.Figure()
-    for i, r in enumerate(lap.itertuples()):
-        if pd.notna(r.jual):
-            gambar.add_trace(go.Scatter(x=[r.beli, r.jual], y=[i, i], mode="lines", line=dict(color="#F6DCA6", width=10), showlegend=False, hoverinfo="skip"))
-        gambar.add_annotation(x=0, xref="paper", y=i + 0.36, text=f"<b>{r.kasus}</b>, {r.tempat} ({r.waktu})", showarrow=False, xanchor="left", font=dict(size=12))
-    for kolom_h, nama_h, warna in (("beli", "Diterima warga", KUNING), ("jual", "Harga jual", BATA)):
-        g = lap[lap[kolom_h].notna()]
-        gambar.add_trace(go.Scatter(x=g[kolom_h], y=g.index, mode="markers+text", name=nama_h, marker=dict(color=warna, size=15, line=dict(color=TUA, width=1)), text=[rupiah(v) for v in g[kolom_h]], textposition="bottom center", cliponaxis=False, hovertemplate=nama_h + ": Rp%{x:,.0f} per liter<extra></extra>"))
-    tampil(gambar, 440, "lapangan", xaxis=dict(range=[3600, 7100], visible=False), yaxis=dict(range=[-0.5, len(lap) - 0.4], visible=False))
+    spanduk("harga", "Harga Jelantah per Liter", "Bandingkan harga di lapangan, bentuk harga bersama, lalu cek berapa liter yang dibutuhkan agar bank sampah tidak rugi.", "#F6C445", "#4A2410", "#D99A1C")
 
-    st.divider()
-    st.subheader("Bentuk harga bersama dari tawaran warga")
-    st.write("Isi harga minimum tiap warga. JelanTrack mencari harga tertinggi yang masih menutup biaya bank sampah, lalu semua yang diterima dibayar dengan harga itu.")
-    st.caption("Isian awal hanya contoh. Data yang kamu ketik tidak disimpan. Mekanisme ini masih usulan dan perlu diuji di lapangan.")
-    kiri, kanan = st.columns([3, 2], gap="large")
-    with kiri:
-        contoh = pd.DataFrame({"Penyetor": ["Ibu A", "Ibu B", "Ibu C", "Warung D", "Warung E"], "Harga minimum (Rp/L)": [3000, 4000, 5000, 5000, 7000], "Volume (L)": [10.0, 15.0, 20.0, 25.0, 10.0]})
-        tawaran = st.data_editor(contoh, num_rows="dynamic", hide_index=True, width="stretch", key="tawaran", column_config={
-            "Harga minimum (Rp/L)": st.column_config.NumberColumn(min_value=0, step=100), "Volume (L)": st.column_config.NumberColumn(min_value=0.0, step=1.0)}).dropna(subset=["Harga minimum (Rp/L)", "Volume (L)"])
-    with kanan:
-        harga_jual = st.slider("Harga jual ke pembeli (Rp/L)", 4000, 10000, 6750, 50, format="Rp%d")
-        ongkos = st.slider("Ongkos angkut (Rp/L)", 0, 1000, 0, 50, format="Rp%d")
-        biaya = st.slider("Biaya bulanan bank sampah (Rp)", 0, 300000, 100000, 10000, format="Rp%d")
-    hasil = harga_bersama(tawaran, harga_jual, ongkos, biaya)
-    if hasil:
-        diterima = tawaran["Harga minimum (Rp/L)"] <= hasil["harga"]
-        a, b, c = st.columns(3)
-        a.metric("Harga bersama per liter", rupiah(hasil["harga"]))
-        b.metric("Penyetor yang diterima", f"{int(diterima.sum())} dari {len(tawaran)}")
-        c.metric("Sisa untuk bank sampah", rupiah(hasil["sisa"]))
-        catatan(f"Bank sampah menerima {angka(hasil['liter'], 1)} liter dan membayar warga {rupiah(hasil['liter'] * hasil['harga'])}.")
-    else:
-        catatan("Belum ada harga yang menutup biaya. Coba tambah volume, turunkan biaya dengan jemput bersama, atau cari harga jual yang lebih baik.")
+    with panel("lapangan", "jingga"):
+        judul("Perbandingan Harga Beli dan Harga Jual Jelantah", "Menurut laporan media 2025–2026. Tempat dan waktunya berbeda, jadi angkanya untuk gambaran umum.")
+        baris = ""
+        for r in csv["harga_lapangan"].itertuples():
+            ada = pd.notna(r.jual)
+            batang_jual = f'<div class="jual" style="width:{r.jual / 70:.1f}%">{rupiah(r.jual)}</div>' if ada else '<div class="kosong">Harga jual tidak dipublikasikan</div>'
+            selisih = f'<small>Selisih</small><span class="besar">{rupiah(r.jual - r.beli)}</span>' if ada else ""
+            baris += f"""<div class="baris"><div><h4>{r.kasus}</h4><small>{r.tempat}, {r.waktu}. <a href="{r.tautan}" target="_blank" rel="noopener">Sumber</a></small></div>
+<div class="batang"><div class="beli" style="width:{r.beli / 70:.1f}%">{rupiah(r.beli)}</div>{batang_jual}</div><div class="selisih">{selisih}</div></div>"""
+        html(f'<div class="jt legenda"><span><i style="background:{KUNING}"></i>Diterima warga</span><span><i style="background:{BATA}"></i>Dijual ke pembeli</span></div>')
+        html(f'<div class="jt tarif">{baris}</div>')
 
-    st.divider()
-    kiri, kanan = st.columns(2, gap="large")
-    with kiri:
-        st.subheader("Berapa harga minimum yang kamu mau?")
-        minimum = st.slider("Harga per liter (Rp)", 1000, 12000, 5000, 100, format="Rp%d")
+    with panel("bersama", "kuning"):
+        judul("Kalkulator Harga Bersama dari Tawaran Warga", "Isi harga minimum tiap warga. JelanTrack mencari harga tertinggi yang masih menutup biaya bank sampah, lalu semua yang diterima dibayar dengan harga itu.")
+        kiri, kanan = st.columns([6, 5], gap="large")
+        with kiri:
+            awal = pd.DataFrame({"Penyetor": ["Ibu A", "Ibu B", "Ibu C", "Warung D", "Warung E"], "Harga minimum (Rp/L)": [3000, 4000, 5000, 5000, 7000], "Volume (L)": [10.0, 15.0, 20.0, 25.0, 10.0]})
+            tawaran = st.data_editor(awal, num_rows="dynamic", hide_index=True, width="stretch", key="tawaran", column_config={
+                "Harga minimum (Rp/L)": st.column_config.NumberColumn(min_value=0, step=100), "Volume (L)": st.column_config.NumberColumn(min_value=0.0, step=1.0)}).dropna(subset=["Harga minimum (Rp/L)", "Volume (L)"])
+            harga_jual = penggeser("Harga jual ke pembeli per liter", 4000, 10000, 6750, 50)
+            ongkos = penggeser("Ongkos angkut per liter", 0, 1000, 0, 50)
+            biaya = penggeser("Biaya bank sampah per bulan", 0, 300000, 100000, 10000)
+        hasil = harga_bersama(tawaran, harga_jual, ongkos, biaya)
+        with kanan:
+            if hasil:
+                isi_nota, jumlah = "", 0
+                for nama_p, minimum_p, volume_p in tawaran[["Penyetor", "Harga minimum (Rp/L)", "Volume (L)"]].itertuples(index=False):
+                    nama_p = escape(str(nama_p)) if pd.notna(nama_p) else "Tanpa nama"
+                    lolos = minimum_p <= hasil["harga"]
+                    jumlah += lolos
+                    isi_nota += f'<tr><td>{nama_p}, {angka(volume_p, 0 if volume_p % 1 == 0 else 1)} L</td><td>{rupiah(volume_p * hasil["harga"])}</td></tr>' if lolos else f'<tr class="tolak"><td>{nama_p}, minta {rupiah(minimum_p)}</td><td>Belum diterima</td></tr>'
+                liter = hasil["liter"]
+                html(f"""<div class="jt nota"><div class="harga"><small>Harga bersama per liter</small><span class="besar">{rupiah(hasil["harga"])}</span><small>{jumlah} dari {len(tawaran)} penyetor diterima</small></div>
+<table><tbody>{isi_nota}<tr class="pisah"><td>Dijual ke pembeli, {angka(liter, 0 if liter % 1 == 0 else 1)} L</td><td>{rupiah(liter * harga_jual)}</td></tr><tr><td>Dibayar ke warga</td><td>{rupiah(-liter * hasil["harga"])}</td></tr>
+<tr><td>Ongkos angkut dan biaya bulanan</td><td>{rupiah(-(liter * ongkos + biaya))}</td></tr><tr class="pisah akhir"><td>Sisa untuk bank sampah</td><td>{rupiah(hasil["sisa"])}</td></tr></tbody></table></div>""")
+            else:
+                catatan("Belum ada harga yang menutup biaya. Coba tambah volume, turunkan biaya dengan jemput bersama, atau cari harga jual yang lebih tinggi.")
+        html('<div class="jt kepala"><p>Isian awal adalah angka simulasi dan data yang kamu ketik tidak disimpan. Cara membentuk harga ini masih usulan yang perlu diuji di lapangan.</p></div>')
+
+    kiri, kanan = st.columns(2, gap="medium")
+    with kiri, panel("minat"):
+        judul("Persentase Rumah Tangga yang Mau Menjual menurut Harga", "Geser harganya untuk melihat berapa banyak rumah tangga yang bersedia.")
+        minimum = penggeser("Harga per liter", 1000, 12000, 5000, 100)
         s = csv["survei_harga"].query("kelompok == 'Rumah tangga'").sort_values("harga")
         porsi = np.interp(minimum, s["harga"], s["kumulatif"]) * 100
-        st.metric("Rumah tangga yang mau menjual", f"{angka(porsi)}%")
-        if minimum < 4000:
-            catatan("Harga ini di bawah harga lapangan. Kamu berpeluang mendapat lebih.")
-        elif minimum <= 6000:
-            catatan("Harga ini sesuai dengan harga lapangan, yaitu Rp4.000–6.000 per liter.")
-        else:
-            catatan("Harga ini di atas harga lapangan. Tawaranmu mungkin belum bisa diterima.")
+        html(f'<div class="jt minat"><span class="besar">{angka(porsi)}%</span><div><small>rumah tangga mau menjual</small>{deret(porsi, RUMAH, BATA)}</div></div>')
         x = np.arange(0, 12001, 200)
-        gambar = go.Figure(go.Scatter(x=x, y=np.interp(x, s["harga"], s["kumulatif"]) * 100, mode="lines", line=dict(color=BATA, width=3), hovertemplate="Rp%{x:,.0f}: %{y:.0f}%<extra></extra>", showlegend=False))
-        gambar.add_vrect(x0=4000, x1=6000, fillcolor=KUNING, opacity=0.3, line_width=0, annotation_text="Harga lapangan", annotation_position="bottom")
-        gambar.add_trace(go.Scatter(x=[minimum], y=[porsi], mode="markers", marker=dict(color=TUA, size=15), showlegend=False, hoverinfo="skip"))
-        tampil(gambar, 260, "kurva", yaxis=dict(range=[0, 104], ticksuffix="%", gridcolor="#F1E1C2"), xaxis=dict(tickvals=[4000, 8000, 12000], ticktext=["Rp4.000", "Rp8.000", "Rp12.000"], gridcolor="#F1E1C2"))
-    with kanan:
-        st.subheader("Berapa liter agar tidak rugi?")
-        st.caption(f"Liter per bulan, dengan ongkos angkut {rupiah(ongkos)} per liter dan biaya {rupiah(biaya)} per bulan. Ubah lewat penggeser di atas.")
+        gambar = go.Figure(go.Scatter(x=x, y=np.interp(x, s["harga"], s["kumulatif"]) * 100, mode="lines", fill="tozeroy", fillcolor="rgba(242,160,61,.28)", line=dict(color=BATA, width=4), hovertemplate="Rp%{x:,.0f}: %{y:.0f}%<extra></extra>", showlegend=False))
+        gambar.add_vrect(x0=4000, x1=6000, fillcolor=KUNING, opacity=0.45, line_width=0, layer="below")
+        gambar.add_annotation(x=5000, y=10, text="Harga<br>lapangan", showarrow=False)
+        gambar.add_trace(go.Scatter(x=[minimum], y=[porsi], mode="markers", marker=dict(color=TUA, size=18, line=dict(color="#FFFDF7", width=3)), showlegend=False, hoverinfo="skip"))
+        tampil(gambar, 275, "kurva", yaxis=dict(range=[0, 108], ticksuffix="%", tickvals=[0, 25, 50, 75, 100], gridcolor="#EBD3A0"), xaxis=dict(tickvals=[4000, 8000, 12000], ticktext=["Rp4.000", "Rp8.000", "Rp12.000"], showgrid=False, range=[0, 13400]))
+        posisi_h = "di bawah" if minimum < 4000 else "sesuai dengan" if minimum <= 6000 else "di atas"
+        catatan(f"{rupiah(minimum)} {posisi_h} harga lapangan, yaitu Rp4.000–6.000 per liter.")
+    with kanan, panel("impas"):
+        judul("Volume Minimum per Bulan agar Bank Sampah Tidak Rugi", f"Dihitung dengan ongkos angkut {rupiah(ongkos)} per liter dan biaya {rupiah(biaya)} per bulan dari kalkulator di atas.")
         jual_x, beli_y = [6000, 7000, 8000], [4000, 4500, 5000, 5500, 6000]
         impas = [[titik_impas(j, b_, ongkos, biaya) for j in jual_x] for b_ in beli_y]
-        gambar = go.Figure(go.Heatmap(x=[rupiah(v) for v in jual_x], y=[rupiah(v) for v in beli_y], z=[[400 if v is None else min(v, 400) for v in baris] for baris in impas], zmin=20, zmax=400, colorscale=GRADASI, showscale=False, xgap=4, ygap=4, hoverinfo="skip"))
-        for y_, baris in zip(beli_y, impas):
-            for x_, v in zip(jual_x, baris):
-                gambar.add_annotation(x=rupiah(x_), y=rupiah(y_), text="Rugi" if v is None else f"{angka(v)} L", showarrow=False, font=dict(size=15, color="#FFF6E3" if v is None or v > 230 else "#4A2410"))
-        tampil(gambar, 380, "impas", xaxis=dict(title="Dijual ke pembeli", side="top", showgrid=False), yaxis=dict(title="Dibayar ke warga", autorange="reversed", showgrid=False))
+        gambar = go.Figure(go.Heatmap(x=[rupiah(v) for v in jual_x], y=[rupiah(v) for v in beli_y], z=[[400 if v is None else min(v, 400) for v in baris_] for baris_ in impas], zmin=20, zmax=400, colorscale=GRADASI, showscale=False, xgap=7, ygap=7, hoverinfo="skip"))
+        for y_, baris_ in zip(beli_y, impas):
+            for x_, v in zip(jual_x, baris_):
+                gambar.add_annotation(x=rupiah(x_), y=rupiah(y_), text="<b>Rugi</b>" if v is None else f"<b>{angka(v)} L</b>", showarrow=False, font=dict(size=17, color="#FFF6E3" if v is None or v > 230 else "#4A2410"))
+        tampil(gambar, 430, "impas", xaxis=dict(title="Dijual ke pembeli", side="top", showgrid=False), yaxis=dict(title="Dibayar ke warga", autorange="reversed", showgrid=False))
+        catatan("Kotak yang makin gelap berarti makin banyak jelantah yang harus terkumpul.")
 
 # ------------------------------------------------------------------
 # 4D. PANTAUAN DATA
 # ------------------------------------------------------------------
 with tab_pantau:
-    st.subheader("Unit mana yang diaudit lebih dulu?")
-    st.write("Setoran tiap bank sampah dibandingkan dengan jumlah rumah tangga di wilayahnya. Unit yang terlalu tinggi atau terlalu rendah masuk daftar pemeriksaan.")
-    berkas = st.file_uploader("Unggah data setoran (CSV dengan kolom unit, rumah_tangga, setoran_l)", type="csv")
-    st.download_button("Unduh contoh berkas CSV", DATA["contoh_setoran"].encode("utf-8"), "contoh_setoran.csv", "text/csv")
-    unit = csv["contoh_setoran"].copy()
-    if berkas:
-        try:
-            unggahan = pd.read_csv(berkas)
-            unggahan[["rumah_tangga", "setoran_l"]] = unggahan[["rumah_tangga", "setoran_l"]].apply(pd.to_numeric, errors="coerce")
-            unggahan = unggahan.dropna(subset=["unit", "rumah_tangga", "setoran_l"]).query("rumah_tangga > 0 and setoran_l > 0")
-            if len(unggahan) < 5:
-                catatan("Butuh sedikitnya 5 unit dengan angka lebih dari nol. Grafik di bawah masih memakai data contoh.")
-                berkas = None
-            else:
-                unit = unggahan
-        except (KeyError, ValueError):
-            catatan("Kolomnya belum sesuai. Pakai nama kolom unit, rumah_tangga, dan setoran_l. Grafik di bawah masih memakai data contoh.")
-            berkas = None
-    if not berkas:
-        catatan("Yang tampil sekarang adalah <b>angka simulasi</b> untuk contoh, bukan data lapangan.")
-    per_rumah = unit["setoran_l"] / unit["rumah_tangga"]
-    unit["z"], unit["status"] = tandai_janggal(per_rumah)
-    unit["kali"] = per_rumah / per_rumah.median()
-    unit = unit.assign(jauh=unit["z"].abs()).sort_values("jauh")
-    gambar = go.Figure()
-    for nama_s, warna in WARNA_STATUS.items():
-        g = unit[unit["status"] == nama_s]
-        gambar.add_trace(go.Scatter(x=g["kali"], y=g["unit"].astype(str), mode="markers", name=nama_s, marker=dict(color=warna, size=13, line=dict(color=TUA, width=0.8)), customdata=g[["setoran_l", "rumah_tangga"]], hovertemplate="<b>%{y}</b><br>%{x:.1f} kali kebiasaan<br>%{customdata[0]:,.0f} L dari %{customdata[1]:,.0f} rumah tangga<extra></extra>"))
-    gambar.add_vline(x=1, line_dash="dash", line_color=BATA)
-    tampil(gambar, max(320, 24 * len(unit) + 90), "audit", xaxis=dict(type="log", title="Setoran (1× = sama dengan kebiasaan)", tickvals=[0.25, 0.5, 1, 2, 4, 8], ticktext=["0,25×", "0,5×", "1×", "2×", "4×", "8×"], gridcolor="#F1E1C2"), yaxis=dict(categoryorder="array", categoryarray=unit["unit"].astype(str).tolist(), gridcolor="#F8EBD0"))
-    periksa = unit.loc[unit["status"] == "Perlu diperiksa", "unit"].astype(str).tolist()
-    catatan("Perlu diperiksa: " + (", ".join(periksa) if periksa else "tidak ada") + ". Tanda ini berarti datanya perlu dicek, bukan bukti kecurangan.")
-    st.caption("Dalam uji simulasi, setoran yang digelembungkan empat kali tertangkap sekitar 78%, sedangkan dua kali hanya 18%. Karena itu, audit acak tetap dilakukan.")
+    spanduk("pantau", "Pemeriksaan Setoran Bank Sampah", "Setoran tiap unit dibandingkan dengan jumlah rumah tangga di wilayahnya, sehingga unit yang janggal bisa diperiksa lebih dulu.", "#7A3E12", "#FFF6E3", "#A8480F")
+    with panel("setoran"):
+        tempat_judul = st.empty()
+        tempat_grafik = st.container()
+        with st.expander("Pakai data setoranmu sendiri"):
+            berkas = st.file_uploader("Unggah CSV dengan kolom unit, rumah_tangga, dan setoran_l", type="csv")
+            st.download_button("Unduh format CSV", DATA["contoh_setoran"].encode("utf-8"), "format_setoran.csv", "text/csv")
+            unit = csv["contoh_setoran"].copy()
+            if berkas:
+                try:
+                    unggahan = pd.read_csv(berkas)
+                    unggahan[["rumah_tangga", "setoran_l"]] = unggahan[["rumah_tangga", "setoran_l"]].apply(pd.to_numeric, errors="coerce")
+                    unggahan = unggahan.dropna(subset=["unit", "rumah_tangga", "setoran_l"]).query("rumah_tangga > 0 and setoran_l > 0")
+                    if len(unggahan) < 5:
+                        catatan("Butuh sedikitnya 5 unit dengan angka lebih dari nol. Grafik masih memakai data simulasi.")
+                        berkas = None
+                    else:
+                        unit = unggahan
+                except (KeyError, ValueError):
+                    catatan("Kolomnya belum sesuai. Pakai nama kolom unit, rumah_tangga, dan setoran_l. Grafik masih memakai data simulasi.")
+                    berkas = None
+        tempat_judul.html(f'<div class="jt kepala"><h3>{"" if berkas else "Simulasi "}Setoran Jelantah per Unit Bank Sampah</h3><p>Batang menunjukkan setoran sebulan. Garis menunjukkan setoran yang wajar menurut jumlah rumah tangganya.{"" if berkas else " Semua angkanya simulasi, bukan data lapangan."}<span class="hp"> Geser grafiknya ke samping untuk melihat semua unit.</span></p></div>')
+        unit["unit"] = unit["unit"].astype(str).str.strip()
+        unit = unit.sort_values("unit", key=lambda k: k.map(lambda t: [(0, int(b), "") if b.isdigit() else (1, 0, b.lower()) for b in re.split(r"(\d+)", t) if b])).reset_index(drop=True)
+        per_rumah = unit["setoran_l"] / unit["rumah_tangga"]
+        unit["z"], unit["status"] = tandai_janggal(per_rumah)
+        unit["wajar"] = per_rumah.median() * unit["rumah_tangga"]
+        unit["kali"] = per_rumah / per_rumah.median()
+        semua_unit = unit["unit"].str.fullmatch(r"Unit \d+").all()
+        gambar = go.Figure()
+        for nama_s, warna in list(WARNA_STATUS.items())[::-1]:
+            g = unit[unit["status"] == nama_s]
+            gambar.add_trace(go.Bar(x=g.index, y=g["setoran_l"], name=nama_s, width=0.76, marker=dict(color=warna), customdata=g[["unit", "rumah_tangga", "kali"]], hovertemplate="<b>%{customdata[0]}</b><br>%{y:,.1f} L dari %{customdata[1]:,.0f} rumah tangga<br>%{customdata[2]:.1f} kali kebiasaan<extra></extra>"))
+        gambar.add_trace(go.Scatter(x=unit.index, y=unit["wajar"], mode="markers", name="Setoran wajar", marker=dict(symbol="line-ew", size=max(8, min(26, 420 / len(unit))), line=dict(color="#2E1406", width=3)), hovertemplate="Wajarnya sekitar %{y:,.0f} L<extra></extra>"))
+        with tempat_grafik:
+            tampil(gambar, 440, "audit", barmode="overlay", bargap=0.24, xaxis=dict(title="Unit bank sampah" if semua_unit else None, tickvals=list(unit.index), ticktext=[t.replace("Unit ", "") if semua_unit else escape(t) for t in unit["unit"]], tickangle=0 if semua_unit and len(unit) <= 24 else -60, showgrid=False), yaxis=dict(title="Setoran (liter per bulan)", rangemode="tozero", gridcolor="#EBD3A0"))
+            periksa = unit.loc[unit["status"] == "Perlu diperiksa", "unit"].map(escape).tolist()
+            catatan("<b>Perlu diperiksa:</b> " + (", ".join(periksa) if periksa else "tidak ada") + ". Tanda ini berarti datanya perlu dicek, bukan bukti kecurangan. Dalam uji simulasi, setoran yang digelembungkan empat kali tertangkap sekitar 78%, sedangkan dua kali hanya 18%, sehingga audit acak tetap dilakukan.")
 
-    st.divider()
-    st.subheader("Contoh pada data bank sampah resmi")
-    bs = csv["bank_sampah"].copy()
-    bs["kg"] = bs["bsu_ton_hari"] * 1000 / bs["bsu_aktif"]
-    bs["z"], bs["status"] = tandai_janggal(bs["kg"])
-    bs = bs.sort_values("kg")
-    st.write(f"Satu bank sampah biasanya mengelola sekitar **{angka(bs['kg'].median())} kg** sampah per hari. Ada **{(bs['status'] == 'Perlu diperiksa').sum()} daerah** yang angkanya terlalu jauh dari kebiasaan.")
-    gambar = go.Figure()
-    for nama_s, warna in WARNA_STATUS.items():
-        g = bs[bs["status"] == nama_s]
-        gambar.add_trace(go.Scatter(x=g["kg"], y=g["daerah"], mode="markers", name=nama_s, marker=dict(color=warna, size=11, line=dict(color=TUA, width=0.7)), customdata=g["provinsi"], hovertemplate="<b>%{y}</b>, %{customdata}<br>%{x:,.1f} kg per bank sampah per hari<extra></extra>"))
-    tampil(gambar, 800, "sipsn", xaxis=dict(type="log", title="Kg per bank sampah per hari", tickvals=[1, 10, 100, 1000], ticktext=["1", "10", "100", "1.000"], gridcolor="#F1E1C2"), yaxis=dict(categoryorder="array", categoryarray=bs["daerah"].tolist(), gridcolor="#F8EBD0", dtick=1, tickfont=dict(size=11)))
-    st.caption("Angka mencakup semua jenis sampah di Jawa Tengah dan DIY, bukan hanya jelantah.")
+    with panel("resmi", "tanah"):
+        bs = csv["bank_sampah"].copy()
+        bs["kg"] = bs["bsu_ton_hari"] * 1000 / bs["bsu_aktif"]
+        bs["z"], bs["status"] = tandai_janggal(bs["kg"])
+        bs = bs.sort_values("kg").reset_index(drop=True)
+        tengah = bs["kg"].median()
+        judul("Data Sampah Harian pada Bank Sampah Resmi", f"Rata-rata sampah yang dikelola satu bank sampah di Jawa Tengah dan DIY, untuk semua jenis sampah. Garis tengahnya {angka(tengah)} kg per hari. Ada {(bs['status'] == 'Perlu diperiksa').sum()} daerah yang angkanya terlalu jauh dari garis itu.")
+        gambar = go.Figure()
+        for r in bs.itertuples():
+            gambar.add_shape(type="line", x0=tengah, x1=r.kg, y0=r.Index, y1=r.Index, line=dict(color="#DDB870", width=4), layer="below")
+        for nama_s, warna in list(WARNA_STATUS.items())[::-1]:
+            g = bs[bs["status"] == nama_s]
+            gambar.add_trace(go.Scatter(x=g["kg"], y=g.index, mode="markers", name=nama_s, marker=dict(color=warna, size=15, line=dict(color=TUA, width=1)), customdata=g[["daerah", "provinsi"]], hovertemplate="<b>%{customdata[0]}</b>, %{customdata[1]}<br>%{x:,.1f} kg per bank sampah per hari<extra></extra>"))
+        gambar.add_vline(x=tengah, line_color=BATA, line_width=2)
+        tampil(gambar, 940, "sipsn", xaxis=dict(type="log", title="Kg per bank sampah per hari", tickvals=[1, 10, 100, 1000], ticktext=["1", "10", "100", "1.000"], gridcolor="#EBD3A0"), yaxis=dict(tickvals=list(bs.index), ticktext=bs["daerah"].tolist(), showgrid=False, tickfont=dict(size=13), range=[-0.8, len(bs) - 0.2]))
 
-    st.divider()
-    st.subheader("Mutu jelantah sangat beragam")
-    st.caption("Kadar asam lemak bebas. Makin rendah, makin mudah diolah. Garis putus menandai 2%, batas untuk diolah langsung menjadi biodiesel.")
-    m = csv["mutu_jelantah"][::-1]
-    gambar = go.Figure(go.Bar(x=m["ffa"], y=m["sampel"].replace({"Martabak, Gresik, ": "Martabak Gresik,<br>", "kuliner, ": "kuliner,<br>", "adsorpsi, ": "adsorpsi,<br>", "kuliner Terminal": "kuliner<br>Terminal"}, regex=True), orientation="h", marker_color=[TUA if v > 2 else KUNING for v in m["ffa"]], text=[angka(v, 1) + "%" for v in m["ffa"]], textposition="outside", customdata=m["sumber"], hovertemplate="%{y}<br>%{x:.2f}%<br>%{customdata}<extra></extra>"))
-    gambar.add_vline(x=2, line_dash="dash", line_color=BATA, layer="below")
-    tampil(gambar, 480, "mutu", xaxis=dict(range=[0, 18], ticksuffix="%", tickvals=[0, 5, 10, 15], tickangle=0, gridcolor="#F1E1C2"), yaxis=dict(showgrid=False))
-    st.caption("Dikumpulkan dari beberapa penelitian dengan cara uji yang berbeda, jadi angkanya untuk gambaran umum.")
+    with panel("mutu"):
+        judul("Kadar Asam Lemak Bebas Jelantah menurut Asal Sampel", "Makin rendah kadarnya, makin mudah diolah. Garis putus menandai 2%, batas untuk diolah langsung menjadi biodiesel. Dikumpulkan dari beberapa penelitian dengan cara uji yang berbeda.")
+        m = csv["mutu_jelantah"][::-1]
+        gambar = go.Figure(go.Bar(x=m["ffa"], y=m["sampel"].replace({"Martabak, Gresik, ": "Martabak Gresik,<br>", "kuliner, ": "kuliner,<br>", "adsorpsi, ": "adsorpsi,<br>", "kuliner Terminal": "kuliner<br>Terminal"}, regex=True), orientation="h", marker_color=[BATA if v > 2 else KUNING for v in m["ffa"]], text=["\u2003" * (3 if 1 <= v < 1.6 else 1 if 1.6 <= v < 2 else 0) + f"<b>{angka(v, 1)}%</b>" for v in m["ffa"]], textposition="outside", customdata=m["sumber"], hovertemplate="%{y}<br>%{x:.2f}%<br>%{customdata}<extra></extra>"))
+        gambar.add_vline(x=2, line_dash="dash", line_color=TUA)
+        tampil(gambar, 540, "mutu", bargap=0.3, xaxis=dict(range=[0, 18], ticksuffix="%", tickvals=[0, 5, 10, 15], tickangle=0, gridcolor="#EBD3A0"), yaxis=dict(showgrid=False))
 
 # ------------------------------------------------------------------
 # 4E. CARA KERJA
 # ------------------------------------------------------------------
 with tab_cara:
-    st.subheader("Tiga fungsi yang saling menguatkan")
-    st.caption("JelanTrack melengkapi bank sampah dan program pengumpulan yang sudah ada, bukan menggantikannya.")
-    fungsi = [("1. Pilih lokasi", "Peta menunjukkan daerah yang jelantahnya banyak dan bank sampahnya siap.", TUA), ("2. Sepakati harga", "Warga mengisi harga minimum, lalu semua yang diterima dibayar dengan satu harga.", ORANYE), ("3. Jaga keaslian", "Setoran tiap unit dibandingkan dengan wilayahnya, lalu yang janggal diperiksa.", KUNING)]
-    for lajur_, (judul_, isi_, warna) in zip(st.columns(3), fungsi):
-        lajur_.markdown(f'<div class="kel" style="--w:{warna}"><h4>{judul_}</h4><p>{isi_}</p></div>', unsafe_allow_html=True)
+    spanduk("cara", "Alur Kerja JelanTrack", "JelanTrack melengkapi bank sampah dan program pengumpulan yang sudah ada, bukan menggantikannya.", "#F2A03D", "#2E1406", "#D9791F")
+    with panel("fungsi", "tanah"):
+        judul("Tiga Fungsi Utama JelanTrack")
+        fungsi = [("peta", "Pilih lokasi", "Peta menunjukkan daerah yang jelantahnya banyak dan bank sampahnya siap.", "#E07A1F", "#2E1406"), ("harga", "Sepakati harga", "Warga mengisi harga minimum, lalu semua yang diterima dibayar dengan satu harga.", "#A8480F", "#FFF6E3"), ("pantau", "Jaga keaslian", "Setoran tiap unit dibandingkan dengan wilayahnya, lalu yang janggal diperiksa.", "#7A3E12", "#FFF6E3")]
+        html('<div class="jt langkah">' + "".join(f'<article style="--b:{b_};--t:{t_}">{ilustrasi(IKON[i_], "0 0 120 116")}<h4>{j_}</h4><p>{p_}</p></article>' for i_, j_, p_, b_, t_ in fungsi) + "</div>")
 
-    st.subheader("Perjalanan satu jeriken")
-    st.caption("Geser untuk melihat catatannya bertambah. Isinya hanya contoh.")
-    TAHAP = ["Setor", "Catat", "Uji mutu", "Jemput", "Serah"]
-    CERITA = {"Setor": "Warga membawa jelantah yang sudah disaring dan mengisi harga minimumnya.", "Catat": "Petugas mengukur volume, menempel kode QR, lalu mencatat asalnya.", "Uji mutu": "Kadar air dan asam lemak bebas dicek. Jeriken yang belum lolos disaring ulang.", "Jemput": "Beberapa bank sampah dijemput dalam satu rute agar ongkosnya lebih ringan.", "Serah": "Pembeli memindai kode, mencocokkan volumenya, dan melihat riwayat lengkapnya."}
-    CATATAN = [("Setor", "Sumber", "12 rumah tangga"), ("Setor", "Harga minimum", "Rp4.000–5.000 per liter"), ("Catat", "Kode jeriken", "CLP-0012"), ("Catat", "Volume", "18,0 L"), ("Uji mutu", "Kadar air", "0,4%"), ("Uji mutu", "Asam lemak bebas", "1,4%"), ("Jemput", "Rute jemput", "4 bank sampah"), ("Serah", "Volume diterima", "17,9 L"), ("Serah", "Status", "Cocok, selisih 0,6%")]
-    tahap = st.select_slider("Langkah", TAHAP, value="Setor")
-    st.write(CERITA[tahap])
-    st.table(pd.DataFrame([(k, v) for t, k, v in CATATAN if TAHAP.index(t) <= TAHAP.index(tahap)], columns=["Catatan", "Isi"]).set_index("Catatan"))
+    with panel("jeriken", "kuning"):
+        judul("Simulasi Perjalanan Satu Jeriken Jelantah", "Geser langkahnya. Jeriken terisi seiring bertambahnya catatan. Semua angkanya simulasi.")
+        TAHAP = ["Setor", "Catat", "Uji mutu", "Jemput", "Serah"]
+        CERITA = {"Setor": "Warga membawa jelantah yang sudah disaring dan mengisi harga minimumnya.", "Catat": "Petugas mengukur volume, menempel kode QR, lalu mencatat asalnya.", "Uji mutu": "Kadar air dan asam lemak bebas dicek. Jeriken yang belum lolos disaring ulang.", "Jemput": "Beberapa bank sampah dijemput dalam satu rute agar ongkosnya lebih ringan.", "Serah": "Pembeli memindai kode, mencocokkan volumenya, dan melihat riwayat lengkapnya."}
+        CATATAN = [("Setor", "Sumber", "12 rumah tangga"), ("Setor", "Harga minimum", "Rp4.000–5.000 per liter"), ("Catat", "Kode jeriken", "CLP-0012"), ("Catat", "Volume", "18,0 L"), ("Uji mutu", "Kadar air", "0,4%"), ("Uji mutu", "Asam lemak bebas", "1,4%"), ("Jemput", "Rute jemput", "4 bank sampah"), ("Serah", "Volume diterima", "17,9 L"), ("Serah", "Status", "Cocok, selisih 0,6%")]
+        tahap = st.select_slider("Langkah", TAHAP, value="Setor")
+        ke = TAHAP.index(tahap)
+        atas_y = 196 - 34 * ke
+        kiri, kanan = st.columns([2, 3], gap="large", vertical_alignment="center")
+        with kiri:
+            gambar_jeriken = f"""<defs><clipPath id="badan"><path d="M34 62H84V26H160A16 16 0 0 1 176 42V218A18 18 0 0 1 158 236H42A18 18 0 0 1 24 218V72A10 10 0 0 1 34 62Z"/></clipPath></defs>
+<g clip-path="url(#badan)"><rect width="200" height="250" fill="#FFFDF7"/><path d="M0 {atas_y}C34 {atas_y - 12} 66 {atas_y + 12} 100 {atas_y}S166 {atas_y - 12} 200 {atas_y}V250H0Z" fill="#E07A1F"/><path d="M0 {atas_y + 14}C34 {atas_y + 2} 66 {atas_y + 26} 100 {atas_y + 14}S166 {atas_y + 2} 200 {atas_y + 14}V250H0Z" fill="#C85F14" opacity=".55"/></g>
+<path d="M34 62H84V26H160A16 16 0 0 1 176 42V218A18 18 0 0 1 158 236H42A18 18 0 0 1 24 218V72A10 10 0 0 1 34 62Z" fill="none" stroke="#5B2C0E" stroke-width="7" stroke-linejoin="round"/><path d="M106 44H152V66H106Z" fill="#FFDF8E" stroke="#5B2C0E" stroke-width="6" stroke-linejoin="round"/><rect x="36" y="34" width="36" height="24" rx="5" fill="#5B2C0E"/>
+{'<g transform="translate(66 128)"><rect width="68" height="68" rx="8" fill="#FFFDF7" stroke="#5B2C0E" stroke-width="4"/><path d="M12 12H28V28H12ZM40 12H56V28H40ZM12 40H28V56H12ZM36 36H44V44H36ZM48 40H56V48H48ZM38 50H48V56H38Z" fill="#5B2C0E"/></g>' if ke >= 1 else ""}"""
+            html(f'<div class="jt jeriken">{ilustrasi(gambar_jeriken, "0 0 200 250", "Jeriken pada langkah " + tahap)}</div>')
+        with kanan:
+            html(f'<div class="jt kepala"><h3>{tahap}</h3><p>{CERITA[tahap]}</p></div>')
+            html('<div class="jt riwayat">' + "".join(f"<div><span>{k}</span><b>{v}</b></div>" for t, k, v in CATATAN if TAHAP.index(t) <= ke) + "</div>")
 
-with st.expander("Sumber data dan catatan"):
+with st.expander("Sumber data dan keterangan"):
     st.markdown("""
 - Bank sampah: [SIPSN, Kementerian Lingkungan Hidup](https://sampahnasional.kemenlh.go.id/), Desember 2026
 - Konsumsi minyak goreng 2026: [BPS](https://www.bps.go.id/id/statistics-table/2/MjEwMyMy/rata-rata-konsumsi-perkapita-seminggu-menurut-kelompok-minyak-dan-kelapa-per-kabupaten-kota.html). Penduduk 2023: [BPS Jawa Tengah](https://jateng.bps.go.id/id/statistics-table/2/NzY2IzI=/jumlah-penduduk-menurut-kabupaten-kota-di-jawa-tengah.html)
 - Kebiasaan dan harga yang diharapkan warga: [Traction Energy Asia, 2022](https://tractionenergy.asia/wp-content/uploads/2023/07/Laporan-Penelitian-Minyak-Jelantah-Jawa-Bali-compressed.pdf)
-- Harga di lapangan: tautan tiap kasus ada di berkas `data/harga_lapangan.csv`
+- Harga di lapangan: tautan sumbernya ada pada tiap baris grafik harga. Harga per kilogram diubah ke liter dengan massa jenis 0,92 kg per liter.
 - Target bioavtur: [ANTARA, 2026](https://www.antaranews.com/berita/5404162/biorefinery-cilacap-mengolah-jelantah-menjadi-bioavtur-untuk-langit-biru-indonesia). Batas peta: geoBoundaries
 
 Potensi jelantah adalah nilai tengah simulasi untuk rumah tangga, belum termasuk warung dan restoran. Kebiasaan warga diambil dari survei Jawa-Bali, bukan khusus Jawa Tengah.
 Kota Surakarta tidak dihitung karena tidak ada dalam data bank sampah. Jarak ke kilang diukur garis lurus.
 """)
+html('<div class="tepi" aria-hidden="true"></div>')
